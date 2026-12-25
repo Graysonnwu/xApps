@@ -1,0 +1,3 @@
+"NSDocumentsFolderUsageDescription" = "書類フォルダの大きさを調べます。中身は読みません。";
+"NSDownloadsFolderUsageDescription" = "ダウンロードしたファイルの大きさを調べます。中身は読みません。";
+"NSDesktopFolderUsageDescription" = "デスクトップのファイルの大きさを調べます。中身は読みません。";

@@ -1,0 +1,3 @@
+"NSDocumentsFolderUsageDescription" = "計算文件裡各個檔案夾有多大，不會讀取內容。";
+"NSDownloadsFolderUsageDescription" = "計算下載項目裡的檔案有多大，不會讀取內容。";
+"NSDesktopFolderUsageDescription" = "計算桌面上的檔案有多大，不會讀取內容。";

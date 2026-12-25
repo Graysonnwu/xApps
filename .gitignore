@@ -1,0 +1,18 @@
+# 只公开下面列出的；其他文件夹是私人的，默认不进仓库
+/*
+!/.gitignore
+!/README.md
+!/README.*.md
+!/LICENSE
+!/docs/
+!/xPaste/
+!/xSnap/
+!/xAwake/
+!/xGauge/
+!/xMenu/
+!/xSpace/
+
+build/
+.build/
+.DS_Store
+__pycache__/
