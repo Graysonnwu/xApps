@@ -11,7 +11,7 @@
 | [xPaste](xPaste) | 剪贴板历史：文字、图片、文件、代码，能搜索和预览 | Maccy | [zip](https://github.com/Graysonnwu/xApps/releases/latest/download/xPaste.zip) |
 | [xSnap](xSnap) | 窗口吸附，加上触控板三指按下当鼠标中键 | Magnet、MiddleClick | [zip](https://github.com/Graysonnwu/xApps/releases/latest/download/xSnap.zip) |
 | [xAwake](xAwake) | 插着电时不睡眠、不自动锁屏，合上盖子照常运行 | Amphetamine | [zip](https://github.com/Graysonnwu/xApps/releases/latest/download/xAwake.zip) |
-| [xGauge](xGauge) | 菜单栏看 CPU 和内存，进程按 App 合并 | Stats | [zip](https://github.com/Graysonnwu/xApps/releases/latest/download/xGauge.zip) |
+| [xGauge](xGauge) | 菜单栏看 CPU、内存、硬盘、网络和电池，看哪些、写哪两项自己选 | Stats | [zip](https://github.com/Graysonnwu/xApps/releases/latest/download/xGauge.zip) |
 | [xMenu](xMenu) | 访达右键：压缩解压、转图片格式、新建文件、移动剪切 | FastZip、超级右键 | [zip](https://github.com/Graysonnwu/xApps/releases/latest/download/xMenu.zip) |
 | [xSpace](xSpace) | 看硬盘被什么占了，清掉能放心清的缓存 | DaisyDisk | [zip](https://github.com/Graysonnwu/xApps/releases/latest/download/xSpace.zip) |
 

@@ -1,4 +1,5 @@
 #include "sample.h"
+#include "smc.h"
 #include <CoreFoundation/CoreFoundation.h>
 #include <IOKit/IOKitLib.h>
 #include <dlfcn.h>
@@ -215,75 +216,12 @@ static void frequencies(CPUDetail *d) {
     if (busy[0] + busy[1] > 0) d->GHz = (weighted[0] + weighted[1]) / (busy[0] + busy[1]);
 }
 
-// MARK: 温度
-// 系统管理控制器里以 Tp、Te 开头的是各核心旁边的传感器。
-
-typedef struct {
-    uint32_t key; struct { uint8_t major, minor, build, reserved; uint16_t release; } version;
-    struct { uint16_t version, length; uint32_t cpu, gpu, memory; } limits;
-    struct { uint32_t size, type; uint8_t attributes; } info;
-    uint8_t result, status, command; uint32_t index; uint8_t bytes[32];
-} SMCMessage;
-static io_connect_t smc;
-
-static bool smc_call(SMCMessage *in, SMCMessage *out) {
-    size_t size = sizeof *out;
-    memset(out, 0, sizeof *out);
-    return IOConnectCallStructMethod(smc, 2, in, sizeof *in, out, &size) == kIOReturnSuccess && out->result == 0;
-}
-
-static bool smc_float(uint32_t key, float *value) {
-    SMCMessage in = { .key = key, .info.size = 4, .command = 5 }, out;
-    if (!smc_call(&in, &out)) return false;
-    memcpy(value, out.bytes, 4);
-    return *value > 5 && *value < 130;
-}
-
-static void temperatures(CPUDetail *d) {
-    static uint32_t keys[64]; static int count = -1;
-    if (count < 0) {
-        count = 0;
-        io_service_t service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSMC"));
-        if (!service || IOServiceOpen(service, mach_task_self(), 0, &smc)) { if (service) IOObjectRelease(service); return; }
-        IOObjectRelease(service);
-        SMCMessage in = { .key = '#KEY', .info.size = 4, .command = 5 }, out;
-        if (!smc_call(&in, &out)) return;
-        uint32_t total = (uint32_t)out.bytes[0] << 24 | out.bytes[1] << 16 | out.bytes[2] << 8 | out.bytes[3];
-        // 键按字母排序：二分找到 Te 的起点，不必问遍两千多个
-        uint32_t low = 0, high = total;
-        while (low < high) {
-            uint32_t middle = (low + high) / 2;
-            in = (SMCMessage){ .command = 8, .index = middle };
-            if (!smc_call(&in, &out)) break;
-            if (out.key < 'Te00') low = middle + 1; else high = middle;
-        }
-        for (uint32_t i = low; i < total && count < 64; i++) {
-            in = (SMCMessage){ .command = 8, .index = i };
-            if (!smc_call(&in, &out)) break;
-            uint32_t key = out.key, kind = key >> 16;
-            if (kind > 'Tp') break;
-            if (kind != 'Te' && kind != 'Tp') continue;
-            in = (SMCMessage){ .key = key, .command = 9 };
-            float value;
-            if (smc_call(&in, &out) && out.info.type == 'flt ' && out.info.size == 4 && smc_float(key, &value)) keys[count++] = key;
-        }
-    }
-    double sum = 0; int n = 0;
-    for (int i = 0; i < count; i++) {
-        float value;
-        if (!smc_float(keys[i], &value)) continue;
-        sum += value; n++;
-        if (value > d->hottest) d->hottest = value;
-    }
-    if (n) d->celsius = sum / n;
-}
-
 void sample_cpu_detail(CPUDetail *out) {
     memset(out, 0, sizeof *out);
     core_loads(out);
     clusters(out);
     frequencies(out);
-    temperatures(out);
+    if (!core_temperature(&out->celsius, &out->hottest)) out->celsius = out->hottest = 0;
     getloadavg(out->average, 3);
     struct timeval boot = {0}; size_t size = sizeof boot;
     sysctlbyname("kern.boottime", &boot, &size, NULL, 0);
@@ -316,15 +254,20 @@ static void each_line(char *const argv[], void (^line)(char *)) {
     while (waitpid(pid, NULL, 0) < 0 && errno == EINTR) {}
 }
 
-typedef struct { pid_t pid; uint64_t started, time; } Previous;            // 上次的累计 CPU 时间
+typedef struct { pid_t pid; uint64_t started, time, read, written, energy; } Previous;            // 上次的累计数
 typedef struct { pid_t pid; uint64_t memory; } Foreign;
 static int by_pid(const void *a, const void *b) { pid_t x = *(const pid_t *)a, y = *(const pid_t *)b; return (x > y) - (x < y); }
+
+pid_t process_responsible(pid_t pid) {
+    static int (*ask)(pid_t); static bool looked;
+    if (!looked) { looked = true; *(void **)&ask = dlsym(RTLD_DEFAULT, "responsibility_get_pid_responsible_for_pid"); }
+    int r = ask && pid > 0 ? ask(pid) : 0;
+    return r > 0 ? r : pid;
+}
 
 int sample_processes(bool quick, ProcessSample **out) {
     static Previous *previous; static int previousCount; static uint64_t previousAt;
     static Foreign *foreign; static int foreignCount; static uint64_t foreignAt;
-    static int (*responsible)(pid_t); static bool looked;
-    if (!looked) { looked = true; *(void **)&responsible = dlsym(RTLD_DEFAULT, "responsibility_get_pid_responsible_for_pid"); }
     static mach_timebase_info_data_t base;
     if (!base.denom) mach_timebase_info(&base);
 
@@ -356,13 +299,19 @@ int sample_processes(bool quick, ProcessSample **out) {
     __block int n = 0; int kept = 0;
     now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
     for (int i = 0; i < total; i++) {
-        struct rusage_info_v4 r;
-        if (pids[i] <= 0 || proc_pid_rusage(pids[i], RUSAGE_INFO_V4, (rusage_info_t *)&r)) continue;
+        struct rusage_info_v6 r;
+        if (pids[i] <= 0 || proc_pid_rusage(pids[i], RUSAGE_INFO_V6, (rusage_info_t *)&r)) continue;
         uint64_t time = (r.ri_user_time + r.ri_system_time) * base.numer / base.denom;
-        ProcessSample p = { .pid = pids[i], .uid = getuid(), .memory = r.ri_phys_footprint, .cpu = -1, .started = r.ri_proc_start_abstime };
+        ProcessSample p = { .pid = pids[i], .uid = getuid(), .memory = r.ri_phys_footprint, .cpu = -1, .read = -1, .write = -1, .watts = -1, .touched = r.ri_diskio_bytesread + r.ri_diskio_byteswritten, .started = r.ri_proc_start_abstime };
         Previous *old = bsearch(&pids[i], previous, previousCount, sizeof *previous, by_pid);
-        if (old && old->started == p.started && now > previousAt && time >= old->time) p.cpu = (double)(time - old->time) / (now - previousAt);
-        next[kept++] = (Previous){ pids[i], p.started, time };
+        if (old && old->started == p.started && now > previousAt && time >= old->time) {
+            double ns = now - previousAt;
+            p.cpu = (time - old->time) / ns;
+            if (r.ri_diskio_bytesread >= old->read) p.read = (r.ri_diskio_bytesread - old->read) / ns * NSEC_PER_SEC;
+            if (r.ri_diskio_byteswritten >= old->written) p.write = (r.ri_diskio_byteswritten - old->written) / ns * NSEC_PER_SEC;
+            if (r.ri_energy_nj >= old->energy) p.watts = (r.ri_energy_nj - old->energy) / ns;          // 纳焦除以纳秒正好是瓦
+        }
+        next[kept++] = (Previous){ pids[i], p.started, time, r.ri_diskio_bytesread, r.ri_diskio_byteswritten, r.ri_energy_nj };
         list[n++] = p;
     }
     free(pids);
@@ -381,13 +330,10 @@ int sample_processes(bool quick, ProcessSample **out) {
             for (int i = 0; i < n; i++) if (list[i].pid == pid) { list[i].parent = parent; list[i].uid = uid; break; }
         } else if (n < room) {
             Foreign *f = bsearch(&pid, foreign, foreignCount, sizeof *foreign, by_pid);
-            if (f || pid == 0) list[n++] = (ProcessSample){ .pid = pid, .parent = parent, .uid = uid, .cpu = cpu / 100, .memory = f ? f->memory : 0 };
+            if (f || pid == 0) list[n++] = (ProcessSample){ .pid = pid, .parent = parent, .uid = uid, .cpu = cpu / 100, .read = -1, .write = -1, .watts = -1, .memory = f ? f->memory : 0 };
         }
     });
-    for (int i = 0; i < n; i++) {
-        int r = responsible && list[i].pid > 0 ? responsible(list[i].pid) : 0;
-        list[i].responsible = r > 0 ? r : list[i].pid;
-    }
+    for (int i = 0; i < n; i++) list[i].responsible = process_responsible(list[i].pid);
     *out = list;
     return n;
 }

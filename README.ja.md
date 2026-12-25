@@ -11,7 +11,7 @@
 | [xPaste](xPaste) | クリップボード履歴。テキスト、画像、ファイル、コードに対応し、検索とプレビューが可能 | Maccy | [zip](https://github.com/Graysonnwu/xApps/releases/latest/download/xPaste.zip) |
 | [xSnap](xSnap) | ウインドウの整列と、トラックパッドの3本指プレスによる中クリック | Magnet、MiddleClick | [zip](https://github.com/Graysonnwu/xApps/releases/latest/download/xSnap.zip) |
 | [xAwake](xAwake) | 電源接続中のスリープと自動ロックを防止。ディスプレイを閉じても動作を継続 | Amphetamine | [zip](https://github.com/Graysonnwu/xApps/releases/latest/download/xAwake.zip) |
-| [xGauge](xGauge) | メニューバーでCPUとメモリを確認。プロセスはアプリごとにまとめて表示 | Stats | [zip](https://github.com/Graysonnwu/xApps/releases/latest/download/xGauge.zip) |
+| [xGauge](xGauge) | メニューバーでCPU、メモリ、ディスク、ネットワーク、バッテリーを確認。モニタする項目と、表示する2つの値を選べます | Stats | [zip](https://github.com/Graysonnwu/xApps/releases/latest/download/xGauge.zip) |
 | [xMenu](xMenu) | Finderの右クリックメニュー。圧縮と展開、画像形式の変換、新規ファイル、移動、カット | FastZip | [zip](https://github.com/Graysonnwu/xApps/releases/latest/download/xMenu.zip) |
 | [xSpace](xSpace) | ディスクを何が使っているかを調べ、消しても問題のないキャッシュを消去 | DaisyDisk | [zip](https://github.com/Graysonnwu/xApps/releases/latest/download/xSpace.zip) |
 

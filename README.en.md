@@ -11,7 +11,7 @@ Six small Mac utilities I made for my own use. The parts that stay running are k
 | [xPaste](xPaste) | Clipboard history for text, images, files and code, with search and preview | Maccy | [zip](https://github.com/Graysonnwu/xApps/releases/latest/download/xPaste.zip) |
 | [xSnap](xSnap) | Window snapping, plus a three-finger trackpad press as a middle click | Magnet, MiddleClick | [zip](https://github.com/Graysonnwu/xApps/releases/latest/download/xSnap.zip) |
 | [xAwake](xAwake) | Keeps your Mac awake and prevents auto-lock while plugged in, even with the lid closed | Amphetamine | [zip](https://github.com/Graysonnwu/xApps/releases/latest/download/xAwake.zip) |
-| [xGauge](xGauge) | CPU and memory in the menu bar, with processes grouped by app | Stats | [zip](https://github.com/Graysonnwu/xApps/releases/latest/download/xGauge.zip) |
+| [xGauge](xGauge) | CPU, memory, disk, network and battery in the menu bar. Pick what to monitor and which two readings to show | Stats | [zip](https://github.com/Graysonnwu/xApps/releases/latest/download/xGauge.zip) |
 | [xMenu](xMenu) | Finder right-click menu: compress, extract, convert images, new file, move, cut | FastZip | [zip](https://github.com/Graysonnwu/xApps/releases/latest/download/xMenu.zip) |
 | [xSpace](xSpace) | Shows what fills your disk and cleans caches that are safe to remove | DaisyDisk | [zip](https://github.com/Graysonnwu/xApps/releases/latest/download/xSpace.zip) |
 

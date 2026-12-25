@@ -1,49 +1,55 @@
 #include "history.h"
 #include <string.h>
 
-static uint8_t scaled(double v) { return v <= 0 ? 0 : v >= 1 ? 250 : (uint8_t)(v * 250 + 0.5); }
-
 static void push(Tick *points, int *used, int capacity, Tick p) {
     if (*used == capacity) { memmove(points, points + 1, (capacity - 1) * sizeof *points); (*used)--; }
     points[(*used)++] = p;
 }
 
-static void push_fine(History *h, const double v[3], int level) {
-    push(h->fine, &h->fineUsed, FineCount, (Tick){ scaled(v[0]), scaled(v[1]), scaled(v[2]), level });
-    for (int i = 0; i < 3; i++) h->sums[i] += v[i];
-    if (level > h->worst) h->worst = level;
-    if (++h->pending < CoarseEvery) return;
-    push(h->coarse, &h->coarseUsed, CoarseCount, (Tick){ scaled(h->sums[0] / h->pending), scaled(h->sums[1] / h->pending), scaled(h->sums[2] / h->pending), h->worst });
-    h->pending = 0; h->worst = 0;
-    memset(h->sums, 0, sizeof h->sums);
+static void pile_add(Pile *p, const double v[SeriesCount]) {
+    for (int i = 0; i < SeriesCount; i++) {
+        if (isnan(v[i])) continue;
+        p->sum[i] = i == SeriesLevel ? fmax(p->sum[i], v[i]) : p->sum[i] + v[i];         // 内存压力取最严重的，其余取平均
+        p->count[i]++;
+    }
 }
 
-void history_add(History *h, double user, double system, double memory, int level, double now) {
+static void pile_take(Pile *p, double out[SeriesCount]) {
+    for (int i = 0; i < SeriesCount; i++) out[i] = !p->count[i] ? NAN : i == SeriesLevel ? p->sum[i] : p->sum[i] / p->count[i];
+    *p = (Pile){0};
+}
+
+static Tick packed(const double v[SeriesCount]) {
+    Tick t;
+    for (int i = 0; i < SeriesCount; i++) t.v[i] = (_Float16)(isnan(v[i]) ? NAN : fmax(0, fmin(60000, v[i])));
+    return t;
+}
+
+void history_add(History *h, const double v[SeriesCount], double now) {
     double gap = h->last ? now - h->last : FineSeconds;
     if (h->last && gap > 20) {                       // 睡过一觉之后，前后两段接在一起会误导
-        int coarse = gap > 600 ? 0 : h->coarseUsed;
-        h->fineUsed = h->pending = h->worst = h->seen = h->seenLevel = 0;
-        memset(h->sums, 0, sizeof h->sums); memset(h->seenSums, 0, sizeof h->seenSums);
-        h->coarseUsed = coarse;
+        if (gap > 600) h->coarseUsed = 0;
+        h->fineUsed = h->pending = 0;
+        h->thick = h->thin = (Pile){0};
         h->slot = now - FineSeconds;
     } else if (!h->last) h->slot = now - FineSeconds;
     h->last = now;
-    h->seenSums[0] += user; h->seenSums[1] += system; h->seenSums[2] += memory; h->seen++;
-    if (level > h->seenLevel) h->seenLevel = level;
+    pile_add(&h->thin, v);
     // 每一点固定代表 2 秒：采样更密就取平均，更疏就补齐
     int slots = (int)((now - h->slot) / FineSeconds + 0.25);
     if (slots < 1) return;
-    double mean[3] = { h->seenSums[0] / h->seen, h->seenSums[1] / h->seen, h->seenSums[2] / h->seen };
-    for (int i = 0; i < slots; i++) push_fine(h, mean, h->seenLevel);
+    double mean[SeriesCount];
+    pile_take(&h->thin, mean);
+    for (int i = 0; i < slots; i++) {
+        push(h->fine, &h->fineUsed, FineCount, packed(mean));
+        pile_add(&h->thick, mean);
+        if (++h->pending < CoarseEvery) continue;
+        double wide[SeriesCount];
+        pile_take(&h->thick, wide);
+        push(h->coarse, &h->coarseUsed, CoarseCount, packed(wide));
+        h->pending = 0;
+    }
     h->slot += slots * FineSeconds;
-    h->seen = h->seenLevel = 0; memset(h->seenSums, 0, sizeof h->seenSums);
-}
-
-void history_hex(const Tick *points, int used, char *out) {
-    static const char digits[] = "0123456789abcdef";
-    const uint8_t *bytes = (const uint8_t *)points;
-    for (int i = 0; i < used * 4; i++) { *out++ = digits[bytes[i] >> 4]; *out++ = digits[bytes[i] & 15]; }
-    *out = 0;
 }
 
 bool alarm_step(Alarm *a, int level, double now) {

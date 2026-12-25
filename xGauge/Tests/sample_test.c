@@ -1,4 +1,4 @@
-// clang Sources/sample.c Tests/sample_test.c -framework IOKit -framework CoreFoundation -o /tmp/s && /tmp/s
+// 处理器、内存、进程的读数，打印出来供核对。运行：Tests/run.sh
 #include "../Sources/sample.h"
 #include <signal.h>
 #include <stdio.h>

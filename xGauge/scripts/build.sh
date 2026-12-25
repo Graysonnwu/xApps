@@ -7,11 +7,12 @@ rm -rf "$app"
 mkdir -p "$app/Contents/"{MacOS,Frameworks,Resources} build/obj
 flags=(-Os -Wall -Wextra -Wno-unused-parameter -Wno-four-char-constants -Wno-multichar -fobjc-arc -mmacosx-version-min=26.0)
 jobs=()
-for f in icon.m sample.c history.c login.m agent.m main.m; do clang $flags -c "Sources/$f" -o "build/obj/$f.o" & jobs+=($!); done
+shared=(metric.m icon.m sample.c devices.c smc.c login.m)      # 后台和面板都要
+for f in $shared flows.m history.m agent.m main.m; do clang $flags -c "Sources/$f" -o "build/obj/$f.o" & jobs+=($!); done
 for job in $jobs; do wait $job; done
-clang -mmacosx-version-min=26.0 build/obj/{main.m,agent.m,icon.m,login.m,sample.c,history.c}.o -framework AppKit -framework IOKit -o "$app/Contents/MacOS/xGauge"
+clang -mmacosx-version-min=26.0 build/obj/{main.m,agent.m,history.m}.o build/obj/${^shared}.o -framework AppKit -framework IOKit -o "$app/Contents/MacOS/xGauge"
 swiftc -O -swift-version 5 -target arm64-apple-macos26.0 -parse-as-library -emit-library -module-name xGaugePanel -import-objc-header Sources/panel-bridge.h \
-  Sources/*.swift build/obj/{sample.c,login.m,icon.m}.o -framework IOKit -o "$app/Contents/Frameworks/libxGaugePanel.dylib"
+  Sources/*.swift build/obj/flows.m.o build/obj/${^shared}.o -framework IOKit -framework SystemConfiguration -framework CoreWLAN -o "$app/Contents/Frameworks/libxGaugePanel.dylib"
 find "$app/Contents/Frameworks" -type f ! -name "*.dylib" -delete
 strip -x "$app/Contents/MacOS/xGauge" "$app/Contents/Frameworks/libxGaugePanel.dylib"
 if [[ ! -f Resources/AppIcon.icns ]]; then

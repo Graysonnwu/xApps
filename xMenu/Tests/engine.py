@@ -1,9 +1,9 @@
-"""把每个菜单功能都真做一遍：python3 Tests/engine.py。只在临时文件夹里折腾，会往废纸篓放几个“xmenu测试”开头的小文件，结束时自己清掉。"""
+"""把每个菜单功能都真做一遍：python3 Tests/engine.py。只在临时文件夹里折腾，废纸篓也是假的，结束时一起删掉。"""
 import json, os, shutil, subprocess, sys, tempfile, threading, zipfile, stat
 here = os.path.dirname(os.path.abspath(__file__)); app = os.path.join(here, "../build/xMenu.app/Contents"); Z = app + "/Resources/7zz"
 root = os.path.realpath(tempfile.mkdtemp(prefix="xmenu-test-")); home = root + "/home"; os.makedirs(home)
 import atexit; atexit.register(shutil.rmtree, root, True)
-good = bad = 0; trash = os.path.expanduser("~/.Trash")
+good = bad = 0; trash = home + "/Trash"; os.makedirs(trash)
 def ok(name, cond, extra=""):
     global good, bad
     if cond: good += 1
@@ -18,8 +18,7 @@ def box(name): d = f"{root}/{name}"; os.makedirs(d); return d
 def put(path, text="x"): os.makedirs(os.path.dirname(path), exist_ok=True); open(path, "w").write(text); return path
 def ls(d): return sorted(f for f in os.listdir(d))
 def trashed(name):          # 只认、只删这次测试自己放进去的
-    try: hit = [f for f in os.listdir(trash) if f.startswith(name)]
-    except PermissionError: return None
+    hit = [f for f in os.listdir(trash) if f.startswith(name)]
     for f in hit:
         p = os.path.join(trash, f); shutil.rmtree(p) if os.path.isdir(p) and not os.path.islink(p) else os.remove(p)
     return len(hit)
@@ -38,7 +37,7 @@ ok("怪名字只压选中的四个", c == 0 and names.count("Path = ") == 4 and 
 c, m, r = do("extract", r); ok("多项解到同名文件夹", r == [d + "/b"] and len(ls(d + "/b")) == 4, (c, m, r))
 c, m, r = do("compress", fs[:2], value="zip", each=True); ok("分别压缩", c == 0 and sorted(map(os.path.basename, r)) == ["-x.zip", "@y.zip"], (c, m, r))
 d = box("c"); f = put(d + "/xmenu测试-原.txt", "keep")
-c, m, r = do("compress", [f], value="7z", trash=True); ok("压缩后移走原文件", c == 0 and ls(d) == ["xmenu测试-原.7z"], (c, m, ls(d))); n = trashed("xmenu测试-原"); ok("原文件在废纸篓", n in (None, 1), n)
+c, m, r = do("compress", [f], value="7z", trash=True); ok("压缩后移走原文件", c == 0 and ls(d) == ["xmenu测试-原.7z"], (c, m, ls(d))); n = trashed("xmenu测试-原"); ok("原文件在废纸篓", n == 1, n)
 c, m, r = do("extract", [d + "/xmenu测试-原.7z"], trash=True); ok("解压后移走压缩包", ls(d) == ["xmenu测试-原.txt"] and open(f).read() == "keep", (c, m, ls(d))); trashed("xmenu测试-原")
 # 密码
 d = box("d"); put(d + "/密.txt", "s" * 99)

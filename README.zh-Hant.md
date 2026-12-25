@@ -11,7 +11,7 @@
 | [xPaste](xPaste) | 剪貼板歷史記錄：文字、圖片、檔案、程式碼，可搜尋和預覽 | Maccy | [zip](https://github.com/Graysonnwu/xApps/releases/latest/download/xPaste.zip) |
 | [xSnap](xSnap) | 視窗吸附，加上觸控式軌跡板三指按下當滑鼠中鍵 | Magnet、MiddleClick | [zip](https://github.com/Graysonnwu/xApps/releases/latest/download/xSnap.zip) |
 | [xAwake](xAwake) | 接上電源時不進入睡眠、不自動鎖定螢幕，闔上螢幕照常執行 | Amphetamine | [zip](https://github.com/Graysonnwu/xApps/releases/latest/download/xAwake.zip) |
-| [xGauge](xGauge) | 在選單列看 CPU 和記憶體，程序依 App 合併 | Stats | [zip](https://github.com/Graysonnwu/xApps/releases/latest/download/xGauge.zip) |
+| [xGauge](xGauge) | 在選單列看 CPU、記憶體、硬碟、網路和電池，看哪些、寫哪兩項自己選 | Stats | [zip](https://github.com/Graysonnwu/xApps/releases/latest/download/xGauge.zip) |
 | [xMenu](xMenu) | Finder 右鍵選單：壓縮與解壓縮、轉換圖片格式、新增檔案、移動、剪下 | FastZip | [zip](https://github.com/Graysonnwu/xApps/releases/latest/download/xMenu.zip) |
 | [xSpace](xSpace) | 看硬碟被什麼佔用，清掉可以放心清的快取 | DaisyDisk | [zip](https://github.com/Graysonnwu/xApps/releases/latest/download/xSpace.zip) |
 

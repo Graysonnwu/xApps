@@ -8,7 +8,7 @@ private final class GlassPanel: NSPanel {
 }
 
 /// 面板进程。从标准输入逐行收后台的命令：
-///   open 图标位置　　settings 图标位置　　alert 图标位置　　fine|coarse 历史数据
+///   open 图标位置　　settings 图标位置　　alert 图标位置　　now 此刻的数据　　fine|coarse 历史数据
 /// 关掉面板后留一分钟，再开就是瞬间的；之后退出。后台退出时输入随之关闭，这里也退出。
 private final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let model = Model()
@@ -75,9 +75,11 @@ private final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegat
     private func handle(_ line: String) {
         let parts = line.split(separator: " ")
         switch parts.first {
-        case "fine", "coarse":
-            model.receive(history: parts.count > 1 ? parts[1] : "", long: parts[0] == "coarse")
-            if parts[0] == "coarse", mode != .hidden, !justOpened { model.sample(quick: false) }
+        case "now": if parts.count > 1 { model.receive(now: parts[1]) }
+        case "fine": model.fine = Track(parts.count > 1 ? parts[1] : "")
+        case "coarse":
+            model.coarse = Track(parts.count > 1 ? parts[1] : "")
+            if mode != .hidden, !justOpened { model.sample(quick: false) }
         case "open", "alert", "settings":
             let n = parts.dropFirst().compactMap { Double($0) }
             guard n.count == 4 else { return }
@@ -98,6 +100,7 @@ private final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegat
         mode = new
         generation += 1
         model.settings = false
+        model.alerting = new == .alert
         if fresh {
             justOpened = true
             model.warmUp()
@@ -122,7 +125,7 @@ private final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegat
         }
         if fresh {
             panel.alphaValue = 0
-            new == .full ? panel.makeKeyAndOrderFront(nil) : panel.orderFrontRegardless()
+            new == .full && getenv("XGAUGE_SHOT") == nil ? panel.makeKeyAndOrderFront(nil) : panel.orderFrontRegardless()      // 自动截图时别抢键盘
             NSAnimationContext.runAnimationGroup { $0.duration = 0.12; panel.animator().alphaValue = 1 }
         } else if new == .full { panel.makeKeyAndOrderFront(nil) }
         if new == .alert { dismissLater() }
@@ -162,6 +165,7 @@ private final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegat
             panel.orderOut(nil)
             glass.contentView = nil
         }
+        model.rest()
         scheduleExit()
     }
 

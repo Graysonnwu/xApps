@@ -332,7 +332,13 @@ final class Engine {
         return to
     }
     private func trash(_ u: URL) throws {
-        do { try fm.trashItem(at: u, resultingItemURL: nil) } catch { throw Failure(message: L("没能把“\(u.lastPathComponent)”移到废纸篓。"), detail: error.localizedDescription) }
+        do {
+            // 测试时用假的废纸篓，不往真的里面塞东西
+            if ProcessInfo.processInfo.environment["XMENU_HOME"] != nil {
+                let bin = Store.folder.appendingPathComponent("Trash", isDirectory: true)
+                try fm.createDirectory(at: bin, withIntermediateDirectories: true); try fm.moveItem(at: u, to: free(bin.appendingPathComponent(u.lastPathComponent)))
+            } else { try fm.trashItem(at: u, resultingItemURL: nil) }
+        } catch { throw Failure(message: L("没能把“\(u.lastPathComponent)”移到废纸篓。"), detail: error.localizedDescription) }
     }
 
     /// 不重名的位置：“a.txt”被占就用“a 2.txt”。

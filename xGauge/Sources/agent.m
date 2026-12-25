@@ -1,4 +1,4 @@
-// 菜单栏里的两个数字。这里只做三件事：每隔几秒读一次总量、数字变了才重画、内存偏紧时提醒。
+// 菜单栏里的两个数字。这里只做三件事：每隔几秒读一次总量（只读设置里选了要监视的）、数字变了才重画、内存偏紧时提醒。
 // 面板由另一个进程显示，用时才启动，关掉一分钟后退出，平时不占内存。
 #import <AppKit/AppKit.h>
 #import <fcntl.h>
@@ -8,9 +8,11 @@
 #import <sys/param.h>
 #import <sys/socket.h>
 #import "app.h"
+#import "devices.h"
 #import "history.h"
 #import "icon.h"
 #import "sample.h"
+#import "smc.h"
 
 extern char **environ;
 
@@ -21,7 +23,9 @@ extern char **environ;
     NSStatusItem *_item;
     id _activity;
     NSString *_shown;
-    double _cpu, _memory;
+    NSUInteger _watch;
+    Metric _chosen[2];
+    double _values[MetricCount], _shares[MetricCount];
     int _level;
     NSInteger _interval;
     History _history;
@@ -42,13 +46,14 @@ extern char **environ;
     _item.button.target = self;
     _item.button.action = @selector(clicked:);
     [_item.button sendActionOn:NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown];
-    _cpu = _memory = -1; _level = 1;
-    [self redraw];
+    for (int i = 0; i < MetricCount; i++) _values[i] = _shares[i] = NAN;
+    _level = 1;
+    [self settings];
     int token;
-    notify_register_dispatch(XGAUGE_RELOAD, &token, dispatch_get_main_queue(), ^(int t) { CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication); [self redraw]; [self schedule]; });
+    notify_register_dispatch(XGAUGE_RELOAD, &token, dispatch_get_main_queue(), ^(int t) { CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication); [self settings]; [self schedule]; });
     notify_register_dispatch(XGAUGE_QUIT, &token, dispatch_get_main_queue(), ^(int t) { [NSApp terminate:nil]; });
-    CPULoad load;
-    sample_cpu(&load);
+    double ignored[SeriesCount];
+    [self read:ignored];          // 占用和速度要两次相减才有，先读一次垫底
     _timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
     [self schedule];
     __weak Agent *weak = self;
@@ -58,18 +63,65 @@ extern char **environ;
 
 - (BOOL)applicationShouldHandleReopen:(NSApplication *)app hasVisibleWindows:(BOOL)visible { [self send:@"open"]; return NO; }
 
-- (void)tick {
-    CPULoad load; Memory memory;
-    if (!sample_cpu(&load) || !sample_memory(&memory)) return;
-    const char *fake = getenv("XGAUGE_LEVEL");          // 测试用：假装内存偏紧
-    if (fake) memory.level = atoi(fake);
-    double used = (double)memory.used / memory.total, now = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) / 1e9;
-    history_add(&_history, load.user, load.system, used, memory.level, now);
-    _cpu = load.user + load.system; _memory = used; _level = memory.level;
+/// 监视哪些、菜单栏放哪两项，面板改过之后重新读。
+- (void)settings {
+    _watch = watch_mask();
+    chosen_metrics(_watch, _chosen);
+    for (int i = 0; i < MetricCount; i++) if (!watching(_watch, metric_watch(i))) _values[i] = _shares[i] = NAN;
+    if (!watching(_watch, WatchMemory)) _level = 1;
+    _shown = nil;
     [self redraw];
-    if (![NSUserDefaults.standardUserDefaults boolForKey:@"alert"]) _alarm = (Alarm){0};
+}
+
+- (BOOL)uses:(Metric)m { return _chosen[0] == m || _chosen[1] == m; }
+
+/// 读一遍选中的各项。只有菜单栏要用时才读的，是温度和风扇：它们没有历史曲线，面板打开时自己会读。
+- (void)read:(double *)v {
+    for (int i = 0; i < SeriesCount; i++) v[i] = NAN;
+    for (int i = 0; i < MetricCount; i++) _values[i] = _shares[i] = NAN;
+    if (watching(_watch, WatchCPU)) {
+        CPULoad load; double hottest;
+        if (sample_cpu(&load)) { v[SeriesUser] = load.user; v[SeriesSystem] = load.system; _values[MetricCPU] = _shares[MetricCPU] = load.user + load.system; }
+        if ([self uses:MetricTemperature] && core_temperature(&_values[MetricTemperature], &hottest)) _shares[MetricTemperature] = _values[MetricTemperature] / 110;
+        else _values[MetricTemperature] = NAN;
+    }
+    if (watching(_watch, WatchGPU)) {
+        double share; Fans fans;
+        if (sample_gpu(&share)) v[SeriesGPU] = _values[MetricGPU] = _shares[MetricGPU] = share;
+        if ([self uses:MetricFan] && sample_fans(&fans)) for (int i = 0; i < fans.count; i++) if (!(fans.rpm[i] <= _values[MetricFan])) { _values[MetricFan] = fans.rpm[i]; if (fans.most[i] > 0) _shares[MetricFan] = fans.rpm[i] / fans.most[i]; }
+    }
+    if (watching(_watch, WatchMemory)) {
+        Memory memory;
+        if (sample_memory(&memory)) {
+            const char *fake = getenv("XGAUGE_LEVEL");          // 测试用：假装内存偏紧
+            _level = fake ? atoi(fake) : memory.level;
+            v[SeriesMemory] = _values[MetricMemory] = _shares[MetricMemory] = (double)memory.used / memory.total; v[SeriesLevel] = _level;
+        }
+    }
+    if (watching(_watch, WatchDisk)) {
+        Rates rates; double left, total;
+        if (sample_disk(&rates)) { _values[MetricRead] = rates.in; _values[MetricWrite] = rates.out; v[SeriesRead] = rates.in / 1e6; v[SeriesWrite] = rates.out / 1e6; }
+        if (disk_space(&left, &total)) { _values[MetricFree] = left; _shares[MetricFree] = 1 - left / total; }
+    }
+    if (watching(_watch, WatchNetwork)) {
+        Rates rates;
+        if (sample_network(&rates)) { _values[MetricDown] = rates.in; _values[MetricUp] = rates.out; v[SeriesDown] = rates.in / 1e6; v[SeriesUp] = rates.out / 1e6; }
+    }
+    if (watching(_watch, WatchBattery)) {
+        double level, watts;
+        if (battery_level(&level)) v[SeriesBattery] = _values[MetricBattery] = _shares[MetricBattery] = level;
+        if (system_power(&watts)) v[SeriesPower] = _values[MetricPower] = watts;
+    }
+}
+
+- (void)tick {
+    double v[SeriesCount], now = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) / 1e9;
+    [self read:v];
+    history_add(&_history, v, now);
+    [self redraw];
+    if (![NSUserDefaults.standardUserDefaults boolForKey:@"alert"] || !watching(_watch, WatchMemory)) _alarm = (Alarm){0};
     Alarm next = _alarm;
-    BOOL due = alarm_step(&next, memory.level, now);
+    BOOL due = alarm_step(&next, _level, now);
     if (!due || [self send:@"alert"]) _alarm = next;      // 没送到就不算提醒过，下一次采样再试
     if (!due && _pipe >= 0) [self sendHistory];
 }
@@ -81,13 +133,21 @@ extern char **environ;
     BOOL dark = [[button.effectiveAppearance bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]] isEqualToString:NSAppearanceNameDarkAqua];
     NSInteger style = [NSUserDefaults.standardUserDefaults integerForKey:@"icon"];
     if (style < 0 || style >= IconStyleCount) style = IconLetters;
-    NSString *key = [NSString stringWithFormat:@"%.0f %.0f %d %d %ld", _cpu * 100, _memory * 100, _level, _level > 1 && dark, style];
-    if ([key isEqualToString:_shown]) return;                // 数字没变就不重画
+    MenuLine lines[2]; NSMutableString *key = [NSMutableString stringWithFormat:@"%ld", style], *spoken = [NSMutableString new];
+    for (int i = 0; i < 2; i++) {
+        Metric m = _chosen[i];
+        lines[i] = (MenuLine){ m, _values[m], _shares[m], metric_tone(m, _values[m], _level) };
+        NSString *value = metric_text(m, _values[m], YES);
+        [key appendFormat:@"|%ld %@ %d %d", m, value, lines[i].tone, lines[i].tone && dark];
+        if (style == IconBars && !isnan(_shares[m])) [key appendFormat:@" %.0f", _shares[m] * 40];
+        [spoken appendFormat:@"%@%@ %@", i ? @", " : @"", metric_name(m), value];
+    }
+    if ([key isEqualToString:_shown]) return;                // 样子没变就不重画
     _shown = key;
-    NSImage *image = menu_icon(style, _cpu, _memory, _level, dark);
+    NSImage *image = menu_icon(style, lines, dark);
     button.image = image;
     _item.length = image.size.width;
-    button.accessibilityLabel = [NSString stringWithFormat:NSLocalizedString(@"CPU %.0f%%，内存 %.0f%%", nil), MAX(0, _cpu) * 100, MAX(0, _memory) * 100];
+    button.accessibilityLabel = spoken;
 }
 
 /// 按设置的间隔重新开始计时。
@@ -131,11 +191,12 @@ extern char **environ;
     return NO;
 }
 
+static NSString *encoded(const void *bytes, NSUInteger length) { return [[NSData dataWithBytesNoCopy:(void *)bytes length:length freeWhenDone:NO] base64EncodedStringWithOptions:0]; }
+
 - (BOOL)sendHistory {
-    static char fine[FineCount * 8 + 1], coarse[CoarseCount * 8 + 1];
-    history_hex(_history.fine, _history.fineUsed, fine);
-    history_hex(_history.coarse, _history.coarseUsed, coarse);
-    return [self write:[NSString stringWithFormat:@"fine %s\ncoarse %s\n", fine, coarse]];
+    double now[2][MetricCount];
+    memcpy(now[0], _values, sizeof _values); memcpy(now[1], _shares, sizeof _shares);
+    return [self write:[NSString stringWithFormat:@"now %@\nfine %@\ncoarse %@\n", encoded(now, sizeof now), encoded(_history.fine, _history.fineUsed * sizeof(Tick)), encoded(_history.coarse, _history.coarseUsed * sizeof(Tick))]];
 }
 
 - (BOOL)write:(NSString *)line {
