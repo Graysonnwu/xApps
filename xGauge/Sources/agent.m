@@ -145,8 +145,11 @@ extern char **environ;
     if ([key isEqualToString:_shown]) return;                // 样子没变就不重画
     _shown = key;
     NSImage *image = menu_icon(style, lines, dark);
+    // 系统在每个图标两边各留 8 点空白。往里各借 5 点来画，中间留了余量，总宽也不会变大
+    const CGFloat spill = 5, length = image.size.width - 2 * spill;
+    image.alignmentRect = NSMakeRect(spill, 0, length, image.size.height);
     button.image = image;
-    _item.length = image.size.width;
+    if (_item.length != length) _item.length = length;
     button.accessibilityLabel = spoken;
 }
 

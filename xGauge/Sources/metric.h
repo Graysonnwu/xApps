@@ -16,7 +16,7 @@ Watch metric_watch(Metric m);
 NSString *metric_name(Metric m);                         // 设置里和朗读用的名字
 NSString *metric_label(Metric m, BOOL brief);            // 图标上的缩写
 NSString *metric_text(Metric m, double value, BOOL unit);
-NSString *metric_widest(Metric m, BOOL unit);            // 平时最宽的样子，用来留位置
+NSString *metric_widest(Metric m, BOOL unit);            // 最宽能到什么样，按它留位置
 /// 0 正常，1 该留意，2 很紧。level 是系统给的内存压力级别。
 int metric_tone(Metric m, double value, int level);
 

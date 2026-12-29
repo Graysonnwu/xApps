@@ -55,8 +55,8 @@ NSString *metric_text(Metric m, double v, BOOL unit) {
 
 NSString *metric_widest(Metric m, BOOL unit) {
     switch (metric_watch(m)) {
-        case WatchDisk: case WatchNetwork: return m == MetricFree ? @"888G" : @"888K";
-        default: return m == MetricTemperature ? @"88°" : m == MetricFan ? @"8888" : m == MetricPower ? @"88W" : unit ? @"88%" : @"88";
+        case WatchDisk: case WatchNetwork: return m == MetricFree ? @"888G" : @"888M";
+        default: return m == MetricTemperature ? @"100°" : m == MetricFan ? @"8888" : m == MetricPower ? @"888W" : unit ? @"100%" : @"100";
     }
 }
 

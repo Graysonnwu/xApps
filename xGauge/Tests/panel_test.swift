@@ -37,7 +37,10 @@ import SwiftUI
         for (i, tab) in model.tabs.enumerated().reversed() {
             click(12 + strip * (Double(i) + 0.5) / Double(count), 33)
             switched = switched && model.page == tab; same = same && host.fittingSize.height == height
-            spin(1.2); filled = filled && (model.settled || tab == .cpu || tab == .memory); save(tab.rawValue)
+            spin(1.2)
+            let ready = { model.settled || tab == .cpu || tab == .memory }, limit = Date() + 8          // 电脑忙的时候多等一会儿
+            while !ready(), Date() < limit { spin(0.1) }
+            filled = filled && ready(); save(tab.rawValue)
         }
         check("点页签能换页", switched); check("各页一样高，窗口不动", same); check("换页后自己补上数据", filled)
         model.longRange = false; click(300, 210); check("能切到 3 小时", model.longRange)

@@ -86,6 +86,7 @@ final class Model: ObservableObject {
     private let queue = DispatchQueue(label: "app.xgauge.mac.sample", qos: .userInitiated)
     private var busy = false
     private var again = false
+    private var waiting: (() -> Void)?                  // 正忙时来的那次，后面还要接着做的事
     private var shares = [Double](repeating: .nan, count: Metric.count.rawValue)
     private var smooth: [pid_t: (a: Double, b: Double)] = [:], weight = 0.0, flows: [pid_t: (down: UInt64, up: UInt64)] = [:], sampledAt = 0.0, stirring: Tab?, parts: [DiskInfo.Part]?          // 只在 queue 用
     private var raw: [Proc] = [], owners: [pid_t: pid_t] = [:]
@@ -137,7 +138,7 @@ final class Model: ObservableObject {
     }
 
     func sample(quick: Bool, then: (() -> Void)? = nil) {
-        guard !busy else { again = true; return }
+        guard !busy else { again = true; waiting = then ?? waiting; return }
         busy = true
         let page = page
         queue.async { [self] in
@@ -178,7 +179,7 @@ final class Model: ObservableObject {
                 ending = ending.filter { alive.contains($0.key) }
                 regroup()
                 then?()
-                if again { again = false; sample(quick: false) }
+                if again { let next = waiting; again = false; waiting = nil; sample(quick: false, then: next) }
             }
         }
     }

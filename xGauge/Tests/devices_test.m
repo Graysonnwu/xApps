@@ -56,16 +56,27 @@ int main(void) { @autoreleasepool {
     set(@{ @"watch": @(bit(WatchGPU)) }); CHECK("GPU 不能单独留着", watch_mask() == (bit(WatchCPU) | bit(WatchMemory)));
     CHECK("CPU 关了，GPU 也不看", !watching(bit(WatchGPU) | bit(WatchDisk), WatchGPU));
 
-    // 图标：每种排法配每种数据都画得出，宽度不随数字变
-    BOOL drawn = YES, steady = YES, mono = YES;
-    for (int style = 0; style < IconStyleCount; style++) for (int k = 0; k < MetricCount; k++) {
-        double small[MetricCount] = { 0.01, 40, 0, 1200, 0.3, 16e9, 0, 1e3, 5e3, 1e6, 0.1, 5 }, large[MetricCount] = { 0.99, 99, 0.99, 6550, 0.99, 494e9, 999e3, 88e6, 9.9e6, 888e3, 0.99, 88 };
-        MenuLine a[2] = { { k, small[k], NAN, 0 }, { MetricMemory, 0.5, 0.5, 0 } }, c[2] = { { k, large[k], NAN, 0 }, a[1] };
-        NSImage *one = menu_icon(style, a, NO), *two = menu_icon(style, c, NO);
-        if (one.size.width < 15 || one.size.width > 90 || one.size.height != 22) { drawn = NO; printf("     %s 排法 %d 宽 %.0f\n", metric_name(k).UTF8String, style, one.size.width); }
-        if (fabs(one.size.width - two.size.width) > 0.5) { steady = NO; printf("     %s 排法 %d 从 %.0f 变到 %.0f\n", metric_name(k).UTF8String, style, one.size.width, two.size.width); }
-        a[1].tone = 1; mono = mono && one.template && !menu_icon(style, a, YES).template;
+    // 图标：每种排法配每种数据都画得出；数字怎么变、有没有“!”、有没有读到，宽度都一样，也不会超出留的位置
+    BOOL drawn = YES, steady = YES, mono = YES, fits = YES;
+    double tries[MetricCount][8] = { { 0, 0.05, 0.99, 0.996, 1 }, { 9, 40, 99.6, 109 }, { 0, 0.5, 0.996, 1 }, { 0, 999, 1200, 9800 }, { 0.09, 0.5, 0.996, 1 }, { 4e8, 4e9, 14e9, 99e9, 994e9, 1.8e12, 9.96e12, 88e12 },
+        { 0, 9e3, 999e3, 1e6, 88e6, 999e6, 7.4e9, 14e9 }, { 0, 9e3, 999e3, 1e6, 88e6, 999e6, 7.4e9, 14e9 }, { 0, 9e3, 999e3, 1e6, 88e6, 999e6, 1.2e9, 0 }, { 0, 9e3, 999e3, 1e6, 88e6, 999e6, 1.2e9, 0 }, { 0.01, 0.5, 0.996, 1 }, { 0, 9, 99.6, 140 } };
+    NSDictionary *font = @{ NSFontAttributeName: [NSFont monospacedDigitSystemFontOfSize:9 weight:NSFontWeightSemibold] };
+    for (int k = 0; k < MetricCount; k++) for (int t = 0; t < 9; t++) for (int unit = 0; unit < 2; unit++) {
+        NSString *s = metric_text(k, t < 8 ? tries[k][t] : NAN, unit);
+        if ([s sizeWithAttributes:font].width > [metric_widest(k, unit) sizeWithAttributes:font].width + 0.05) { fits = NO; printf("     %s 写成 %s，超出留的位置\n", metric_name(k).UTF8String, s.UTF8String); }
     }
-    CHECK("图标都画得出", drawn); CHECK("数字变化时图标不变宽", steady); CHECK("平时单色，要留意时才上色", mono);
+    for (int style = 0; style < IconStyleCount; style++) for (int k = 0; k < MetricCount; k++) {
+        CGFloat width = 0;
+        for (int t = 0; t < 9; t++) for (int tone = 0; tone < 3; tone++) {
+            double v = t < 8 ? tries[k][t] : NAN;
+            MenuLine a[2] = { { k, v, t % 2 ? NAN : 0.5, k == MetricMemory ? tone : metric_tone(k, v, 1) }, { MetricMemory, t % 2 ? 1 : 0.5, t < 8 ? 0.5 : NAN, tone } };
+            NSImage *image = menu_icon(style, a, t % 2);
+            if (!width) width = image.size.width;
+            if (image.size.width < 15 || image.size.width > 90 || image.size.height != 22) drawn = NO;
+            if (image.size.width != width) { steady = NO; printf("     %s 排法 %d 从 %.1f 变到 %.1f\n", metric_name(k).UTF8String, style, width, image.size.width); }
+            mono = mono && image.template == !(a[0].tone || a[1].tone);
+        }
+    }
+    CHECK("图标都画得出", drawn); CHECK("再长的数字也在留的位置里", fits); CHECK("数字、提醒、没读到时都一样宽", steady); CHECK("平时单色，要留意时才上色", mono);
     printf(failed ? "失败 %d 项\n" : "全部通过\n", failed); return failed;
 } }
